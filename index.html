@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SDGs 不塑永續-淨灘</title>
+  <style>
+    :root {
+      --header-height: 64px;
+      --beach: #f7dcae;
+      --sea: #8fd1e6;
+      --sand-darker: #e7c792;
+      --text: #1b1b1b;
+    }
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang TC", "Microsoft JhengHei", Arial, sans-serif;
+      color: var(--text);
+      overflow: hidden;
+    }
+    .game-wrap {
+      position: relative;
+      height: 100%;
+      overflow: hidden;
+      background: linear-gradient(to top, var(--sand-darker) 30%, var(--beach) 55%, var(--sea) 100%);
+    }
+    header {
+      position: absolute;
+      left: 0;
+      top: 0;
+      right: 0;
+      height: var(--header-height);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      box-sizing: border-box;
+    }
+    .title {
+      font-weight: 800;
+      font-size: 20px;
+      margin-left: 6px;
+    }
+    .scoreboard {
+      font-size: 16px;
+      text-align: right;
+    }
+    .scoreboard div {
+      line-height: 1.1;
+    }
+
+    .beach-area {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      top: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .trash {
+      position: absolute;
+      pointer-events: auto;
+      cursor: pointer;
+      user-select: none;
+      transform-origin: center center;
+      transition: transform 300ms ease, opacity 300ms ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      animation: fall linear forwards;
+    }
+    .trash.small { width: 36px; height: 36px; }
+    .trash.medium { width: 54px; height: 54px; }
+    .trash.large { width: 78px; height: 78px; }
+
+    @keyframes fall {
+      0% { top: -10%; opacity: 0; }
+      10% { opacity: 1; }
+      90% { opacity: 1; }
+      100% { top: 90%; opacity: 1; }
+    }
+
+    .picked {
+      transform: scale(0.25) translateY(-40px) rotate(-20deg);
+      opacity: 0;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.45);
+      z-index: 80;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms ease;
+    }
+    .overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .dialog {
+      background: white;
+      padding: 28px;
+      border-radius: 12px;
+      min-width: 260px;
+      text-align: center;
+    }
+    .btn {
+      display: inline-block;
+      padding: 10px 16px;
+      border-radius: 8px;
+      background: #2b8a7e;
+      color: white;
+      text-decoration: none;
+      margin-top: 10px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="game-wrap">
+    <header>
+      <div class="title">SDGs 不塑永續-淨灘</div>
+      <div class="scoreboard">
+        <div id="score">分數: 0</div>
+        <div id="pickedCount">已撿: 0 / 50</div>
+      </div>
+    </header>
+    <main class="beach-area" id="beach"></main>
+    <div class="overlay" id="overlay">
+      <div class="dialog">
+        <h2 id="overlayTitle">任務成功！</h2>
+        <p id="overlayText">你已清理完所有垃圾，太棒了！</p>
+        <button class="btn" id="nextBtn">前往下一關</button>
+        <button class="btn" id="replayBtn" style="background:#4a90e2">重玩本關</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TOTAL_TRASH = 50;
+    const TRASH_TYPES = [
+      { name: '保特瓶', emoji: 'ペ' },
+      { name: '紙類', emoji: '📄' },
+      { name: '餐盒', emoji: '🍱' },
+      { name: '塑膠袋', emoji: '🛍️' },
+      { name: '保麗龍', emoji: '🧊' },
+      { name: '飲料杯', emoji: '🥤' },
+      { name: '漂流垃圾', emoji: '🪵' }
+    ];
+    const VOLUMES = [
+      { key: 'small', pts: 10 },
+      { key: 'medium', pts: 20 },
+      { key: 'large', pts: 40 }
+    ];
+
+    const beach = document.getElementById('beach');
+    const scoreEl = document.getElementById('score');
+    const pickedEl = document.getElementById('pickedCount');
+    const overlay = document.getElementById('overlay');
+    const nextBtn = document.getElementById('nextBtn');
+    const replayBtn = document.getElementById('replayBtn');
+
+    let score = 0;
+    let picked = 0;
+
+    function rand(min, max) { return Math.random() * (max - min) + min; }
+    function randInt(min, max) { return Math.floor(rand(min, max + 1)); }
+
+    function createTrash(i) {
+      const t = document.createElement('div');
+      const type = TRASH_TYPES[randInt(0, TRASH_TYPES.length - 1)];
+      const vol = VOLUMES[Math.random() < 0.5 ? 0 : (Math.random() < 0.8 ? 1 : 2)];
+      t.className = `trash ${vol.key}`;
+      t.dataset.points = vol.pts;
+      t.dataset.index = i;
+      t.textContent = type.emoji;
+
+      const left = rand(3, 92);
+      t.style.left = left + '%';
+      t.style.animationDuration = rand(5, 10) + 's';
+      t.style.animationDelay = rand(0, 5) + 's';
+      t.style.transform = `rotate(${rand(-50, 50)}deg)`;
+
+      t.addEventListener('click', () => {
+        if (t.classList.contains('picked')) return;
+        const pts = parseInt(t.dataset.points);
+        score += pts;
+        picked++;
+        scoreEl.textContent = `分數: ${score}`;
+        pickedEl.textContent = `已撿: ${picked} / ${TOTAL_TRASH}`;
+        t.classList.add('picked');
+        setTimeout(() => t.remove(), 400);
+        if (picked >= TOTAL_TRASH) showOverlay();
+      });
+
+      return t;
+    }
+
+    function spawnAll() {
+      beach.innerHTML = '';
+      score = 0;
+      picked = 0;
+      scoreEl.textContent = '分數: 0';
+      pickedEl.textContent = '已撿: 0 / 50';
+      for (let i = 0; i < TOTAL_TRASH; i++) {
+        const trash = createTrash(i);
+        beach.appendChild(trash);
+      }
+    }
+
+    function showOverlay() {
+      overlay.classList.add('show');
+    }
+
+    nextBtn.addEventListener('click', () => {
+      overlay.classList.remove('show');
+      spawnAll();
+    });
+    replayBtn.addEventListener('click', () => {
+      overlay.classList.remove('show');
+      spawnAll();
+    });
+
+    window.addEventListener('load', spawnAll);
+  </script>
+</body>
+</html>
